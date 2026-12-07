@@ -1,0 +1,24 @@
+import type { NextConfig } from "next";
+
+const nextConfig: NextConfig = {
+  /** PGlite (local preview database) loads its own wasm files at runtime and must not be bundled. */
+  serverExternalPackages: ["@electric-sql/pglite"],
+  poweredByHeader: false,
+  experimental: {
+    serverActions: { bodySizeLimit: "9mb" }, // evidence uploads (8 MB cap enforced in the database and action)
+  },
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+        ],
+      },
+    ];
+  },
+};
+
+export default nextConfig;
