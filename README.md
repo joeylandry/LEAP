@@ -34,7 +34,8 @@ and seeds a **local preview**:
 - Register with any name and email and a code above. Without an email provider the sign-in link is shown on
   the "Check your email" page (development only) and printed in the terminal.
 - Game Master console: sign in as `gm@blackveil.local` → `/admin`.
-- In the preview, Restoration I is active and Batch 01 is released to Merrimack only. Other offices see the
+- In the preview, Restorations I–III are open (the first three simulations can be played; IV–VIII show as
+  coming) and Batch 01 is released to Merrimack only. Other offices see the
   locked state until you release it from **Admin → Regional Releases** or record completions.
 - Reset everything: `npm run db:reset:local` (or stop the server and delete `.data/`).
 
