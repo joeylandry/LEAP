@@ -65,7 +65,7 @@ export default async function ProgramPage({ searchParams }: PageProps<"/admin/pr
 
   return (
     <div className="content admin">
-      <AdminHeader title="Restoration Stages" lede="The ten restoration stages, their technical activities, and recorded completions. Curriculum is supplied by Fidelity/Neueda; leave content pending until it arrives." />
+      <AdminHeader title="Restoration Stages" lede="The eight restoration stages and their activities. Built-in simulations are kept in step with their content automatically; set a stage Active to open it, Closed to make it read-only. Completion and review of simulation work are under Simulations." />
       <Flash params={params} />
       <div className="admin-side">
         <nav className="panel stage-nav" aria-label="Stages">
@@ -104,7 +104,7 @@ export default async function ProgramPage({ searchParams }: PageProps<"/admin/pr
                     <span className="field-label">Status</span>
                     <select className="input select" name="status" defaultValue={selected.status}>
                       <option value="queued">Queued</option>
-                      <option value="active">Active (current)</option>
+                      <option value="active">Active (open to participants)</option>
                       <option value="closed">Closed</option>
                     </select>
                   </label>

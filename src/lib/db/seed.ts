@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { AppDb } from "./driver";
 import {
   caseFolderItems,
@@ -18,13 +18,16 @@ import {
   regionalAccessCodes,
   regionalEvidenceReleases,
   regions,
-  restorationActivities,
+  scoreConfigurations,
   userRoles,
 } from "./schema";
 import { DEFAULT_CANON } from "@/content/canon";
-import { BATCH_01 } from "@/content/batch-01/documents";
+import { BATCH_01, type SeedEvidence } from "@/content/batch-01/documents";
+import { BATCH_02 } from "@/content/batch-02/documents";
+import { BATCH_03 } from "@/content/batch-03/documents";
 import { codeHint, hashAccessCode } from "@/lib/auth/crypto";
 import { DEMO_ACCOUNTS, demoMode } from "@/lib/demo";
+import { syncSimulationCatalog } from "./simulation-catalog";
 
 export const REGIONS = [
   { id: "merrimack", name: "Merrimack", label: "Merrimack, NH", sortOrder: 1 },
@@ -41,9 +44,10 @@ export async function isSeeded(db: AppDb) {
 }
 
 /**
- * Production-safe base data. Idempotent. Creates the four offices, ten stage shells, ten release batches,
- * withheld regional release rows, and the nine Batch 01 artifacts. No participants, codes, scores or
- * curriculum: stage titles are neutral ("Restoration I") and marked pending until Fidelity/Neueda supply them.
+ * Production-safe base data. Idempotent. Creates the four offices, the eight Restoration stages, ten release
+ * batches, withheld regional release rows, the nine Batch 01 artifacts, the four Batch 02 artifacts and the seven
+ * Batch 03 artifacts (each withheld until released), then syncs the eight built-in simulations into the catalog
+ * (stage titles, activities, batch links). No participants, codes or scores.
  */
 export async function seedBase(db: AppDb) {
   await db.insert(regions).values([...REGIONS]).onConflictDoNothing();
@@ -63,12 +67,12 @@ export async function seedBase(db: AppDb) {
   await db
     .insert(programStages)
     .values(
-      ROMAN.map((numeral, i) => ({
+      ROMAN.slice(0, 8).map((numeral, i) => ({
         position: i + 1,
         title: `Restoration ${numeral}`,
         internalLabel: `Stage ${i + 1} — curriculum pending from Fidelity/Neueda`,
-        // Restorations IV–VII have a separate simulation for each track; the rest have one for both.
-        trackSplit: i + 1 >= 4 && i + 1 <= 7,
+        // Updated from the simulation content by syncSimulationCatalog below.
+        trackSplit: i + 1 >= 2,
       })),
     )
     .onConflictDoNothing();
@@ -79,7 +83,7 @@ export async function seedBase(db: AppDb) {
     .values(
       Array.from({ length: 10 }, (_, i) => ({
         number: i + 1,
-        internalTitle: i === 0 ? "Masquerade Murder" : null,
+        internalTitle: i === 0 ? "Masquerade Murder" : i === 1 ? "The 1924 Black Veil" : i === 2 ? "Supplemental Investigation" : null,
         releaseStageId: i === 0 ? stageOne?.id : null,
       })),
     )
@@ -91,39 +95,46 @@ export async function seedBase(db: AppDb) {
     .values(batches.flatMap((b) => REGIONS.map((r) => ({ batchId: b.id, regionId: r.id }))))
     .onConflictDoNothing();
 
-  const batchOne = batches.find((b) => b.number === 1)!;
-  await db
-    .insert(evidenceItems)
-    .values(
-      BATCH_01.map((item, i) => ({
-        code: item.code,
-        title: item.title,
-        docType: item.docType,
-        batchId: batchOne.id,
-        renderer: item.renderer,
-        content: item.content,
-        preparedDate: item.preparedDate,
-        classification: item.classification,
-        sortOrder: i + 1,
-        isReady: true,
-      })),
-    )
-    .onConflictDoNothing();
+  for (const [number, items] of [[1, BATCH_01], [2, BATCH_02], [3, BATCH_03]] as const) {
+    const batch = batches.find((b) => b.number === number)!;
+    await db
+      .insert(evidenceItems)
+      .values(
+        (items as SeedEvidence[]).map((item, i) => ({
+          code: item.code,
+          title: item.title,
+          docType: item.docType,
+          batchId: batch.id,
+          renderer: item.renderer,
+          content: item.content,
+          preparedDate: item.preparedDate,
+          classification: item.classification,
+          sortOrder: i + 1,
+          isReady: true,
+        })),
+      )
+      .onConflictDoNothing();
+  }
 
-  await seedBatchOneFiles(db);
+  await seedEvidenceFiles(db);
+  await syncSimulationCatalog(db);
 }
 
 /**
- * Image files supplied for Batch 01 artifacts (kept in db/evidence, outside public/, so they are only ever
- * served through the release-checked /api/evidence/[code]/asset route).
+ * Image files supplied for artifacts (kept in db/evidence, outside public/, so they are only ever served
+ * through the release-checked /api/evidence/[code]/asset route). The Batch 02 images (and their PDFs) are
+ * built from src/content/batch-02 by `npm run evidence:build:02`.
  */
-const BATCH_01_FILES: Record<string, { file: string; mimeType: string }> = {
+const EVIDENCE_FILES: Record<string, { file: string; mimeType: string }> = {
   "BV-009": { file: "db/evidence/batch-01/bv-009.jpg", mimeType: "image/jpeg" },
+  ...Object.fromEntries(
+    BATCH_02.map((d) => [d.code, { file: `db/evidence/batch-02/${String(d.content.file)}`, mimeType: "image/jpeg" }]),
+  ),
 };
 
 /** Adds each supplied file as its artifact's original if it has none yet; never replaces a Game Master upload. */
-async function seedBatchOneFiles(db: AppDb) {
-  for (const [code, { file, mimeType }] of Object.entries(BATCH_01_FILES)) {
+async function seedEvidenceFiles(db: AppDb) {
+  for (const [code, { file, mimeType }] of Object.entries(EVIDENCE_FILES)) {
     const [item] = await db.select({ id: evidenceItems.id }).from(evidenceItems).where(eq(evidenceItems.code, code));
     if (!item) continue;
     const existing = await db
@@ -136,9 +147,9 @@ async function seedBatchOneFiles(db: AppDb) {
   }
 }
 
-/** Re-writes Batch 01 artifact content from src/content (after an approved content edit). */
-export async function refreshBatchOneContent(db: AppDb) {
-  for (const item of BATCH_01) {
+/** Re-writes Batch 01 … 03 artifact content from src/content (after an approved content edit). */
+export async function refreshEvidenceContent(db: AppDb) {
+  for (const item of [...BATCH_01, ...BATCH_02, ...BATCH_03]) {
     await db
       .update(evidenceItems)
       .set({ title: item.title, docType: item.docType, renderer: item.renderer, content: item.content, classification: item.classification, preparedDate: item.preparedDate, updatedAt: new Date() })
@@ -152,12 +163,14 @@ export const PREVIEW_CODES: Record<string, string> = {
   raleigh: "RALEIGH-PREVIEW",
   ireland: "IRELAND-PREVIEW",
 };
+/** Restoration stages open in a fresh local preview or demo database. */
+export const PREVIEW_OPEN_STAGES = [1, 2, 3] as const;
 export const PREVIEW_GM_EMAIL = DEMO_ACCOUNTS.find((a) => a.gameMaster)!.email;
 
 /**
  * LOCAL PREVIEW ONLY. Gives a fresh local database enough state to click through: one access code per office
- * (fixed, documented strings), a Game Master account, Restoration I opened with a clearly labelled placeholder
- * activity, and Batch 01 released to Merrimack. Refuses to run against a configured DATABASE_URL.
+ * (fixed, documented strings), a Game Master account, Restorations I–III open, and Batch 01 released to
+ * Merrimack. Refuses to run against a configured DATABASE_URL.
  */
 export async function seedLocalPreview(db: AppDb, opts: { log?: boolean } = {}) {
   if (process.env.DATABASE_URL && !demoMode() && process.env.ALLOW_PREVIEW_SEED !== "1") {
@@ -173,19 +186,15 @@ export async function seedLocalPreview(db: AppDb, opts: { log?: boolean } = {}) 
   }
 
   await ensureDemoAccounts(db);
+  // Preview only: an active scoring configuration so the leaderboards can show points earned in the preview.
+  const [anyConfig] = await db.select({ id: scoreConfigurations.id }).from(scoreConfigurations).limit(1);
+  if (!anyConfig) {
+    await db.insert(scoreConfigurations).values({ name: "Local preview scoring", regionalMetric: "average_points", status: "active", activatedAt: new Date(), notes: "Created by the local preview seed. Production scoring is configured and activated by a Game Master." });
+  }
   const gmId = (await db.select().from(profiles).where(eq(profiles.email, PREVIEW_GM_EMAIL)))[0].id;
 
-  const [stageOne] = await db.select().from(programStages).where(eq(programStages.position, 1));
-  await db.update(programStages).set({ status: "active" }).where(eq(programStages.id, stageOne.id));
-  const existing = await db.select().from(restorationActivities).where(eq(restorationActivities.stageId, stageOne.id));
-  if (existing.length === 0) {
-    await db.insert(restorationActivities).values({
-      stageId: stageOne.id,
-      title: "Preview placeholder activity",
-      description: "Created by the local preview seed so completions and release thresholds can be exercised. Replace with the approved Fidelity/Neueda activity.",
-      contentStatus: "pending",
-    });
-  }
+  // Restorations I–III open, so the first three simulations can be played straight away in a preview or demo.
+  await db.update(programStages).set({ status: "active" }).where(inArray(programStages.position, [...PREVIEW_OPEN_STAGES]));
 
   const [batchOne] = await db.select().from(evidenceBatches).where(eq(evidenceBatches.number, 1));
   await db
