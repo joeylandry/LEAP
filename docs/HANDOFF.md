@@ -22,6 +22,10 @@ database or email account has been provisioned from this work.
 - **Batch 01** — the nine artifacts BV-001…BV-009 as real rendered documents (police report, medical report,
   Art Deco programme, 100-entry ledger, architectural floor plan with two floors, employee register,
   engagements register, butler's service orders, photograph print with reverse inscription).
+- **Batch 02** — the 1924 club: BV-010 house rules and register of the twenty original members, BV-011 the
+  original masquerade invitation (adapted from the original artwork), BV-012 and BV-013 Boston front pages
+  of Nov. 1 and Nov. 2, 1924. Built to PDF + JPG by `npm run evidence:build:02`; the JPGs are seeded as
+  image assets. Open naming questions are in `docs/OWNER-REVIEW.md`.
 - **My Investigation** — empty to start; case folders (create, rename, nest, reorder, delete with
   confirmation, search), Evidence and Notes tabs per folder, "+" menu with exactly *Add Evidence…* and
   *Add Note*, drop tile, drag-to-reorder; right tray with All Evidence / My Clones, search, batch and type
@@ -96,8 +100,10 @@ server-authoritative releases (threshold/schedule, sticky, audited), story-name 
 - Browser walk-throughs (Playwright) of all fifteen simulation workspaces, a full Stage I run (autosave,
   reload, submit, results, Batch 01 released to the office), SQL, API, pipeline and code runners, the Game
   Master review flow and the finale open → submit → mark flow.
-- `npm run evidence:check` — 105 Batch 01 continuity checks (inventory, classifications, 100 unique registry
-  entries, 7 employees, 9 engagements, 25 temporary staff, rooms vs. floor plan, times, GM-only leaks).
+- `npm run evidence:check` — 180 continuity checks. Batch 01: inventory, classifications, 100 unique registry
+  entries, 7 employees, 9 engagements, 25 temporary staff, rooms vs. floor plan, times, GM-only leaks.
+  Batch 02: exactly 20 members, titles, Boston setting, 1924 dates and weekdays, no later-story reveals,
+  built files present and in step with the content.
 - `npm run lint`, `npm run typecheck`, `npm run build` — clean.
 - Browser walk-throughs (Playwright) of every participant page and every admin page, plus an end-to-end run:
   GM creates a Westlake code → two participants register with it → bulk completions → Batch 01
@@ -108,7 +114,7 @@ server-authoritative releases (threshold/schedule, sticky, audited), story-name 
 ## Pending — waiting on Fidelity/Neueda or the owner
 
 See [`OWNER-REVIEW.md`](OWNER-REVIEW.md). In short: approval of the simulation decisions listed there, the
-tie-break rule, Batches 02–10 content, the approved surname, the real BV-009 photograph, roster sizes if the
+tie-break rule, Batches 03–10 content, the approved surname, the real BV-009 photograph, roster sizes if the
 expected-roster denominator is wanted, and the finale questions and reveal text.
 
 Not built: PDF evidence files (images only); a scheduled job (releases are
