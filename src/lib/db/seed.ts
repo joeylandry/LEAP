@@ -19,12 +19,14 @@ import {
   regionalEvidenceReleases,
   regions,
   restorationActivities,
+  scoreConfigurations,
   userRoles,
 } from "./schema";
 import { DEFAULT_CANON } from "@/content/canon";
 import { BATCH_01 } from "@/content/batch-01/documents";
 import { codeHint, hashAccessCode } from "@/lib/auth/crypto";
 import { DEMO_ACCOUNTS, demoMode } from "@/lib/demo";
+import { syncSimulationCatalog } from "./simulation-catalog";
 
 export const REGIONS = [
   { id: "merrimack", name: "Merrimack", label: "Merrimack, NH", sortOrder: 1 },
@@ -41,9 +43,9 @@ export async function isSeeded(db: AppDb) {
 }
 
 /**
- * Production-safe base data. Idempotent. Creates the four offices, ten stage shells, ten release batches,
- * withheld regional release rows, and the nine Batch 01 artifacts. No participants, codes, scores or
- * curriculum: stage titles are neutral ("Restoration I") and marked pending until Fidelity/Neueda supply them.
+ * Production-safe base data. Idempotent. Creates the four offices, the eight Restoration stages, ten release
+ * batches, withheld regional release rows and the nine Batch 01 artifacts, then syncs the eight built-in
+ * simulations into the catalog (stage titles, activities, batch links). No participants, codes or scores.
  */
 export async function seedBase(db: AppDb) {
   await db.insert(regions).values([...REGIONS]).onConflictDoNothing();
@@ -63,12 +65,12 @@ export async function seedBase(db: AppDb) {
   await db
     .insert(programStages)
     .values(
-      ROMAN.map((numeral, i) => ({
+      ROMAN.slice(0, 8).map((numeral, i) => ({
         position: i + 1,
         title: `Restoration ${numeral}`,
         internalLabel: `Stage ${i + 1} — curriculum pending from Fidelity/Neueda`,
-        // Restorations IV–VII have a separate simulation for each track; the rest have one for both.
-        trackSplit: i + 1 >= 4 && i + 1 <= 7,
+        // Updated from the simulation content by syncSimulationCatalog below.
+        trackSplit: i + 1 >= 2,
       })),
     )
     .onConflictDoNothing();
@@ -111,6 +113,7 @@ export async function seedBase(db: AppDb) {
     .onConflictDoNothing();
 
   await seedBatchOneFiles(db);
+  await syncSimulationCatalog(db);
 }
 
 /**
@@ -173,6 +176,11 @@ export async function seedLocalPreview(db: AppDb, opts: { log?: boolean } = {}) 
   }
 
   await ensureDemoAccounts(db);
+  // Preview only: an active scoring configuration so the leaderboards can show points earned in the preview.
+  const [anyConfig] = await db.select({ id: scoreConfigurations.id }).from(scoreConfigurations).limit(1);
+  if (!anyConfig) {
+    await db.insert(scoreConfigurations).values({ name: "Local preview scoring", regionalMetric: "average_points", status: "active", activatedAt: new Date(), notes: "Created by the local preview seed. Production scoring is configured and activated by a Game Master." });
+  }
   const gmId = (await db.select().from(profiles).where(eq(profiles.email, PREVIEW_GM_EMAIL)))[0].id;
 
   const [stageOne] = await db.select().from(programStages).where(eq(programStages.position, 1));
