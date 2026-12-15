@@ -9,3 +9,4 @@ from the Fontsource npm packages. Copyright remains with their authors:
 - IM Fell English — Igino Marini
 - Poiret One — Denis Masharov
 - Bodoni Moda — Owen Earl (indestructible type*)
+- VT323 — The VT323 Project Authors (Peter Hull); used only on the terminal intro
